@@ -1,0 +1,11 @@
+# Ignore virtual environment & Python cache
+.venv/
+__pycache__/
+*.py[cod]
+
+# Ignore IntelliJ IDEA local files
+.idea/
+
+# Ignore personal PDFs and text files inside content/
+content/*
+!content/.gitkeep
