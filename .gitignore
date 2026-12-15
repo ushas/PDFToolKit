@@ -11,3 +11,4 @@ content/*
 !content/.gitkeep
 
 config.json
+launch_app.bat
