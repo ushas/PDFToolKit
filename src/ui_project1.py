@@ -1,10 +1,11 @@
+import json
 import tkinter as tk
-from tkinter import filedialog
+from tkinter import filedialog, simpledialog
 from pathlib import Path
-from src.extractor import store_pdf_in_content, extract_pdf_to_output
+from src.extractor import store_pdf_in_content, extract_pdf_to_output, load_regex_from_config
 
 class Project1Frame(tk.Frame):
-    """UI screen for Project 1 & Project 3: Single PDF + Optional Specific Page Extraction. Using UI and Command Line"""
+    """UI screen for Project 1, 3 & 4: Single PDF + Page Filter + Config Regex Extraction."""
 
     def __init__(self, parent, open_viewer_callback, default_pdf: str = "", default_page: str = ""):
         super().__init__(parent, bg="#F8FAFC")
@@ -13,54 +14,77 @@ class Project1Frame(tk.Frame):
         self.stored_folder: str = "content"
         self.output_file_path: Path | None = None
         self.page_var = tk.StringVar(value=default_page)
+        self.use_regex_var = tk.BooleanVar(value=True)
         self._build_ui()
 
-        # Automatically load & extract if a PDF path/filename was passed from the command prompt
         if default_pdf:
             self._load_pdf_from_path(default_pdf, auto_extract=True)
+
+    def _get_config_preview(self) -> tuple[str, str]:
+        ok, msg_or_pattern, _ = load_regex_from_config("config.json")
+        if ok:
+            return f"Active Regex: {msg_or_pattern}", "#0F172A"
+        return msg_or_pattern, "#DC2626"
 
     def _build_ui(self):
         for w in self.winfo_children():
             w.destroy()
 
         card = tk.Frame(self, bg="#FFFFFF", bd=1, relief="solid", highlightbackground="#E2E8F0", highlightthickness=1)
-        card.place(relx=0.5, rely=0.5, anchor="center", width=760, height=500)
+        card.place(relx=0.5, rely=0.5, anchor="center", width=780, height=540)
 
-        tk.Label(card, text="Single PDF & Page Text Extractor", font=("Segoe UI", 20, "bold"), bg="#FFFFFF", fg="#0F172A").pack(pady=(26, 4))
-        tk.Label(card, text="Browse /content (or a sub-folder) to select a PDF and extract all pages or a specific page", font=("Segoe UI", 10), bg="#FFFFFF", fg="#64748B").pack(pady=(0, 20))
+        tk.Label(card, text="PDF Text & Regex Extractor", font=("Segoe UI", 20, "bold"), bg="#FFFFFF", fg="#0F172A").pack(pady=(22, 4))
+        tk.Label(card, text="Extract all text, a specific page, or content matching the regular expression in config.json", font=("Segoe UI", 10), bg="#FFFFFF", fg="#64748B").pack(pady=(0, 18))
 
         # File Selection Bar
-        upload_frame = tk.Frame(card, bg="#F1F5F9", padx=18, pady=14)
+        upload_frame = tk.Frame(card, bg="#F1F5F9", padx=18, pady=12)
         upload_frame.pack(fill="x", padx=40)
 
         self.file_label = tk.Label(
             upload_frame,
             text=self.stored_pdf_name if self.stored_pdf_name else "No PDF file selected",
             font=("Segoe UI", 11, "bold" if self.stored_pdf_name else "normal"),
-            bg="#F1F5F9", fg="#334155", anchor="w", width=42
+            bg="#F1F5F9", fg="#334155", anchor="w", width=44
         )
         self.file_label.pack(side="left", padx=(0, 10))
 
         tk.Button(
             upload_frame, text="Browse / Upload PDF", font=("Segoe UI", 10, "bold"),
-            bg="#2563EB", fg="#FFFFFF", relief="flat", padx=16, pady=7, cursor="hand2",
+            bg="#2563EB", fg="#FFFFFF", relief="flat", padx=16, pady=6, cursor="hand2",
             command=self.upload_pdf
         ).pack(side="right")
 
-        # Page Number Input Row
-        page_frame = tk.Frame(card, bg="#F8FAFC", padx=18, pady=10, highlightbackground="#E2E8F0", highlightthickness=1)
-        page_frame.pack(fill="x", padx=40, pady=(14, 0))
+        # Project 3: Page Number Input Row
+        page_frame = tk.Frame(card, bg="#F8FAFC", padx=18, pady=9, highlightbackground="#E2E8F0", highlightthickness=1)
+        page_frame.pack(fill="x", padx=40, pady=(12, 0))
 
         tk.Label(page_frame, text="Page Number (optional):", font=("Segoe UI", 10, "bold"), bg="#F8FAFC", fg="#0F172A").pack(side="left")
+        tk.Entry(page_frame, textvariable=self.page_var, font=("Consolas", 11), width=8, justify="center", relief="solid", bd=1).pack(side="left", padx=(10, 12))
+        tk.Label(page_frame, text="Leave blank for all pages, or enter a page # (e.g., 1, 2)", font=("Segoe UI", 9), bg="#F8FAFC", fg="#64748B").pack(side="left")
 
-        self.page_entry = tk.Entry(page_frame, textvariable=self.page_var, font=("Consolas", 11), width=10, justify="center", relief="solid", bd=1)
-        self.page_entry.pack(side="left", padx=(10, 12))
+        # Project 4: Config Regex Row
+        cfg_frame = tk.Frame(card, bg="#F8FAFC", padx=18, pady=9, highlightbackground="#E2E8F0", highlightthickness=1)
+        cfg_frame.pack(fill="x", padx=40, pady=(10, 0))
 
-        tk.Label(page_frame, text="Leave blank to extract all pages, or enter a page # (e.g., 1, 2, 3)", font=("Segoe UI", 9), bg="#F8FAFC", fg="#64748B").pack(side="left")
+        # tk.Checkbutton(
+        #     cfg_frame, text="Use config.json regex", variable=self.use_regex_var,
+        #     font=("Segoe UI", 10, "bold"), bg="#F8FAFC", fg="#0F172A",
+        #     activebackground="#F8FAFC", cursor="hand2", command=self._refresh_config_label
+        # ).pack(side="left")
+
+        preview_text, preview_color = self._get_config_preview()
+        self.regex_label = tk.Label(cfg_frame, text=preview_text, font=("Consolas", 9), bg="#F8FAFC", fg=preview_color, width=38, anchor="w")
+        self.regex_label.pack(side="left", padx=(12, 8))
+
+        tk.Button(
+            cfg_frame, text="Edit Regex", font=("Segoe UI", 9, "bold"),
+            bg="#475569", fg="#FFFFFF", relief="flat", padx=10, pady=4, cursor="hand2",
+            command=self.edit_config_regex
+        ).pack(side="right")
 
         # Extract & Clear Action Buttons
         btn_row = tk.Frame(card, bg="#FFFFFF")
-        btn_row.pack(pady=(20, 14))
+        btn_row.pack(pady=(18, 12))
 
         self.extract_btn = tk.Button(
             btn_row, text="Extract Content to Text", font=("Segoe UI", 11, "bold"),
@@ -77,11 +101,11 @@ class Project1Frame(tk.Frame):
         self.clear_btn.pack(side="left")
 
         # Status Label
-        self.status_label = tk.Label(card, text="Status: Waiting for PDF selection...", font=("Segoe UI", 11), bg="#FFFFFF", fg="#64748B", width=72)
-        self.status_label.pack(pady=(0, 14))
+        self.status_label = tk.Label(card, text="Status: Waiting for PDF selection...", font=("Segoe UI", 10, "bold"), bg="#FFFFFF", fg="#64748B", width=78)
+        self.status_label.pack(pady=(0, 12))
 
         # Result Bar with Open File Button
-        self.result_frame = tk.Frame(card, bg="#ECFDF5", padx=18, pady=12, highlightbackground="#A7F3D0", highlightthickness=1)
+        self.result_frame = tk.Frame(card, bg="#ECFDF5", padx=18, pady=10, highlightbackground="#A7F3D0", highlightthickness=1)
         self.output_name_label = tk.Label(self.result_frame, text="", font=("Segoe UI", 11, "bold"), bg="#ECFDF5", fg="#065F46")
         self.output_name_label.pack(side="left")
 
@@ -96,12 +120,36 @@ class Project1Frame(tk.Frame):
             self.output_name_label.config(text=f"📄 {self.output_file_path.name}")
             self.result_frame.pack(fill="x", padx=40)
 
+    def _refresh_config_label(self):
+        if not self.use_regex_var.get():
+            self.regex_label.config(text="Regex filter disabled (extracts full text)", fg="#64748B")
+            return
+        txt, col = self._get_config_preview()
+        self.regex_label.config(text=txt, fg=col)
+
+    def edit_config_regex(self):
+        """Allows editing and saving the 'regex' value in config.json directly from the UI."""
+        ok, current_val, _ = load_regex_from_config("config.json")
+        initial = current_val if ok else ""
+
+        new_pattern = simpledialog.askstring(
+            "Edit config.json Regex",
+            "Enter regular expression for key 'regex' in config.json:",
+            initialvalue=initial,
+            parent=self
+        )
+        if new_pattern is None:
+            return
+
+        Path("config.json").write_text(json.dumps({"regex": new_pattern}, indent=2), encoding="utf-8")
+        self.use_regex_var.set(True)
+        self._refresh_config_label()
+        self.status_label.config(text="Status: Updated 'regex' in config.json.", fg="#2563EB")
+
     def _load_pdf_from_path(self, file_path: str, auto_extract: bool = False):
-        """Loads a PDF from either a full path or a filename inside 'content/'."""
         content_dir = Path("content")
         candidate = Path(file_path)
 
-        # If user passed just a filename (e.g., "Chemistry Questions.pdf"), look inside 'content/' first
         if not candidate.exists() and (content_dir / candidate.name).exists():
             candidate = content_dir / candidate.name
 
@@ -112,7 +160,6 @@ class Project1Frame(tk.Frame):
         chosen = candidate.resolve()
         base_content = content_dir.resolve()
 
-        # If inside /content or any sub-folder of /content, use its current folder directly
         if base_content in chosen.parents:
             self.stored_folder = str(chosen.parent)
             self.stored_pdf_name = chosen.name
@@ -121,7 +168,6 @@ class Project1Frame(tk.Frame):
             self.clear_btn.config(state="normal")
             self.status_label.config(text=f"Status: Ready ('{chosen.name}' in '{chosen.parent.name}/').", fg="#2563EB")
         else:
-            # Otherwise copy external PDF into /content
             success, msg, saved_path = store_pdf_in_content(str(chosen), "content")
             if success and saved_path:
                 self.stored_folder = "content"
@@ -163,15 +209,18 @@ class Project1Frame(tk.Frame):
             target_page = int(raw_page)
 
         self.result_frame.pack_forget()
-        wait_msg = f"Status: Extracting page {target_page}, please wait..." if target_page else "Status: Extracting all pages, please wait..."
-        self.status_label.config(text=wait_msg, fg="#D97706")
+        self.status_label.config(text="Status: Extracting matching content, please wait...", fg="#D97706")
         self.update()
 
         success, message, out_path = extract_pdf_to_output(
             self.stored_pdf_name,
             folder_path=self.stored_folder,
-            page_number=target_page
+            page_number=target_page,
+            use_regex=self.use_regex_var.get(),
+            config_path="config.json"
         )
+        self._refresh_config_label()
+
         if success and out_path:
             self.output_file_path = out_path
             self.status_label.config(text=f"Status: {message}", fg="#059669")
@@ -186,3 +235,5 @@ class Project1Frame(tk.Frame):
         self.output_file_path = None
         self.page_var.set("")
         self._build_ui()
+
+

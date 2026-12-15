@@ -1,3 +1,5 @@
+import json
+import re
 import shutil
 from pathlib import Path
 import pymupdf
@@ -20,8 +22,40 @@ def _get_unique_path(directory: Path, filename: str) -> Path:
             return new_target
         counter += 1
 
+def load_regex_from_config(config_path: str = "config.json") -> tuple[bool, str, re.Pattern | None]:
+    """
+    Loads and compiles the 'regex' value from config.json.
+    Handles missing config file, invalid JSON, missing 'regex' key, empty regex, and invalid syntax.
+    """
+    cfg_file = Path(config_path)
+
+    # Error Handling 4: Configuration file is not available
+    if not cfg_file.exists() or not cfg_file.is_file():
+        return False, f"Error: Configuration file '{config_path}' is not available.", None
+
+    try:
+        raw_data = json.loads(cfg_file.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as e:
+        return False, f"Error: '{config_path}' contains invalid JSON ({e.msg}).", None
+    except PermissionError:
+        return False, f"Error: Permission denied reading '{config_path}'.", None
+
+    # Error Handling 5: Configuration file does not have the regular expression
+    if not isinstance(raw_data, dict) or "regex" not in raw_data:
+        return False, f"Error: Key 'regex' was not found in '{config_path}'.", None
+
+    pattern_str = str(raw_data["regex"]).strip()
+    if not pattern_str:
+        return False, f"Error: Regular expression for 'regex' in '{config_path}' is empty.", None
+
+    try:
+        compiled = re.compile(pattern_str, re.MULTILINE)
+        return True, pattern_str, compiled
+    except re.error as e:
+        return False, f"Error: Invalid regular expression in '{config_path}' ({e}).", None
+
 def store_pdf_in_content(source_pdf_path: str, folder_path: str = "content") -> tuple[bool, str, Path | None]:
-    """Copies the chosen PDF into '/content' if it isn't already stored there. Overwrites if exists"""
+    """Copies the chosen PDF into '/content' if it isn't already stored there."""
     source_pdf = Path(source_pdf_path)
     content_dir = Path(folder_path)
 
@@ -30,10 +64,10 @@ def store_pdf_in_content(source_pdf_path: str, folder_path: str = "content") -> 
         try:
             content_dir.mkdir(parents=True, exist_ok=True)
         except PermissionError:
-            return False, f"Folder '{content_dir}' is not available.", None
+            return False, f"Error: Folder '{content_dir}' is not available.", None
 
     if not source_pdf.exists() or not source_pdf.is_file():
-        return False, f"Source file '{source_pdf.name}' was not found.", None
+        return False, f"Error: Source file '{source_pdf.name}' was not found.", None
 
     try:
         if source_pdf.parent.resolve() != content_dir.resolve():
@@ -44,7 +78,7 @@ def store_pdf_in_content(source_pdf_path: str, folder_path: str = "content") -> 
 
         return True, f"Ready ('{saved_pdf_path.name}' in /content).", saved_pdf_path
     except PermissionError:
-        return False, f"Permission denied storing PDF in '{content_dir}'.", None
+        return False, f"Error: Permission denied storing PDF in '{content_dir}'.", None
     except Exception as e:
         return False, f"Error uploading file: {e}", None
 
@@ -61,25 +95,32 @@ def _extract_page_with_ocr(pdf_path: Path, page_index: int) -> str:
 def extract_pdf_to_output(
         pdf_filename: str,
         folder_path: str = "content",
-        page_number: int | None = None
+        page_number: int | None = None,
+        use_regex: bool = True,
+        config_path: str = "config.json"
 ) -> tuple[bool, str, Path | None]:
     """
-    Project 1 + Project 3:
-    Reads the PDF from '/content' (or a sub-folder) and extracts either:
-      - A specific 1-based 'page_number' if provided, OR
-      - All pages if 'page_number' is None.
-    Writes the extracted content to '<pdf_name>.txt' inside the same folder.
+    Project 1 + Project 3 + Project 4:
+    Reads the PDF from '/content' (or sub-folder), optionally restricts to 'page_number',
+    and if 'use_regex' is True, reads 'regex' from 'config.json' and writes ONLY matching content.
     """
     content_dir = Path(folder_path)
     pdf_path = content_dir / pdf_filename
 
     # Error Handling 1: Folder is not available
     if not content_dir.exists() or not content_dir.is_dir():
-        return False, f"Folder '{content_dir}' is not available.", None
+        return False, f"Error: Folder '{content_dir}' is not available.", None
 
     # Error Handling 2: PDF file is not present in the folder / sub-folder
     if not pdf_path.exists() or not pdf_path.is_file():
-        return False, f"'{pdf_filename}' is not present in '{content_dir}'.", None
+        return False, f"Error: '{pdf_filename}' is not present in '{content_dir}'.", None
+
+    # Error Handling 4 & 5: Validate config.json & regex pattern when regex mode is enabled
+    compiled_regex: re.Pattern | None = None
+    if use_regex:
+        cfg_ok, cfg_msg_or_pattern, compiled_regex = load_regex_from_config(config_path)
+        if not cfg_ok or compiled_regex is None:
+            return False, cfg_msg_or_pattern, None
 
     output_path = content_dir / f"{pdf_path.stem}.txt"
 
@@ -88,26 +129,47 @@ def extract_pdf_to_output(
         total_pages = len(reader.pages)
 
         if total_pages == 0:
-            return False, "The selected PDF has 0 pages.", None
+            return False, "Error: The selected PDF has 0 pages.", None
 
-        # Validate specific page number if requested (Project 3)
         if page_number is not None:
             if page_number < 1 or page_number > total_pages:
-                return False, f"Invalid page {page_number}. This PDF has {total_pages} page(s).", None
+                return False, f"Error: Invalid page {page_number}. This PDF has {total_pages} page(s).", None
             target_indices = [page_number - 1]
         else:
             target_indices = list(range(total_pages))
 
-        extracted_text = []
+        extracted_blocks = []
+        total_matches = 0
+
         for page_index in target_indices:
             page = reader.pages[page_index]
             text = page.extract_text() or ""
             if not text.strip():
                 text = _extract_page_with_ocr(pdf_path, page_index)
-            if text.strip():
-                extracted_text.append(f"--- Page {page_index + 1} ---\n{text.strip()}")
+            if not text.strip():
+                continue
 
-        if not extracted_text:
+            if use_regex and compiled_regex is not None:
+                # Find all matches on this page; if regex uses capture groups, join non-empty groups
+                raw_matches = compiled_regex.findall(text)
+                cleaned_matches = []
+                for m in raw_matches:
+                    if isinstance(m, tuple):
+                        joined = " ".join(part for part in m if part).strip()
+                        if joined:
+                            cleaned_matches.append(joined)
+                    elif str(m).strip():
+                        cleaned_matches.append(str(m).strip())
+
+                if cleaned_matches:
+                    total_matches += len(cleaned_matches)
+                    extracted_blocks.append(f"--- Page {page_index + 1} Matches ---\n" + "\n".join(cleaned_matches))
+            else:
+                extracted_blocks.append(f"--- Page {page_index + 1} ---\n{text.strip()}")
+
+        if not extracted_blocks:
+            if use_regex:
+                return False, "Warning: No content in the PDF matched the regular expression in config.json.", None
             target_desc = f"page {page_number}" if page_number else "this PDF"
             return False, f"Warning: No text could be extracted from {target_desc}.", None
 
@@ -116,15 +178,19 @@ def extract_pdf_to_output(
             output_path.touch()
 
         with open(output_path, mode="w", encoding="utf-8") as txt_file:
-            txt_file.write("\n\n".join(extracted_text))
+            txt_file.write("\n\n".join(extracted_blocks))
+
+        if use_regex:
+            page_note = f" on Page {page_number}" if page_number else ""
+            return True, f"Matched {total_matches} item(s){page_note} -> '{output_path.name}'.", output_path
 
         if page_number is not None:
             return True, f"Extracted Page {page_number} (of {total_pages}) to '{output_path.name}'.", output_path
         return True, f"Extracted all {total_pages} page(s) to '{output_path.name}'.", output_path
 
     except PdfReadError:
-        return False, f"'{pdf_filename}' is corrupted or not a valid PDF.", None
+        return False, f"Error: '{pdf_filename}' is corrupted or not a valid PDF.", None
     except PermissionError:
-        return False, f"Permission denied accessing '{output_path}'.", None
+        return False, f"Error: Permission denied accessing '{output_path}'.", None
     except Exception as e:
         return False, f"Unexpected error: {e}", None
