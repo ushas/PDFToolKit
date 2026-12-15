@@ -39,5 +39,7 @@ set /p fname="Enter PDF filename in content/ (e.g. Chemistry Questions.pdf): "
 set /p pnum="Enter Page Number: "
 set fname=%fname:"=%
 set pnum=%pnum:"=%
-start "" ".venv\Scripts\pythonw.exe" app.py --file "%fname%" --page "%pnum%"
+".venv\Scripts\python.exe" app.py --file "%fname%" --page "%pnum%"
+pause
 goto menu
+

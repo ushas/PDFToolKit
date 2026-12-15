@@ -1,8 +1,8 @@
 {
-  "regex": "^\\d+\\.\\s+.*|^[A-Da-d][\\)\\.]\\s+.*|^Answer:.*",
-  "db_regex": "^\\d+\\.\\s+.*",
-  "options_regex": "^[A-Da-d][\\)\\.]\\s+.*",
-  "answer_regex": "^Answer:\\s*([A-Da-d])",
+  "regex": "^(?:Q\\.?\\s*\\d+\\s*[-\\.:\\)]\\s*|\\d+[\\.\\)]\\s+).*|^[A-Da-d][\\)\\.]\\s+.*|^(?:True|False)$|^Answer:\\s*.+",
+  "db_regex": "^(?:Q\\.?\\s*\\d+\\s*[-\\.:\\)]\\s*|\\d+[\\.\\)]\\s+).*",
+  "options_regex": "^(?:[A-Da-d][\\)\\.]\\s*.*|True|False)$",
+  "answer_regex": "^Answer:\\s*(.+)",
   "mysql": {
     "host": "localhost",
     "port": 3306,

@@ -23,8 +23,8 @@ class Project1Frame(tk.Frame):
         self.output_file_path: Path | None = None
 
         self.page_var = tk.StringVar(value=default_page)
-        self.subject_var = tk.StringVar(value="Chemistry")
-        self.chapter_var = tk.StringVar(value="Chapter 1")
+        self.subject_var = tk.StringVar(value="All Subjects")
+        self.chapter_var = tk.StringVar(value="All Chapters")
 
         self._build_ui()
         if default_pdf:
@@ -178,7 +178,9 @@ class Project1Frame(tk.Frame):
         if not ok_page:
             return
 
-        subject, chapter = self.subject_var.get().strip(), self.chapter_var.get().strip()
+        subject = self.subject_var.get().strip() or "All Subjects"
+        chapter = self.chapter_var.get().strip() or "All Chapters"
+
         if not subject or not chapter:
             self.card.status_label.config(text="Status: Error — Please enter both Subject Name and Chapter Name.", fg="#DC2626")
             return

@@ -134,13 +134,22 @@ def fetch_questions_by_chapter(
         if cursor.fetchone() is None:
             return False, f"Error: Table '{table_name}' is not available in database '{db_name}'.", []
 
-        query_sql = f"""
-            SELECT id, subject_name, chapter_name, question_type, question_text, answer_options, correct_answer, source_pdf
-            FROM `{table_name}`
-            WHERE LOWER(TRIM(chapter_name)) = LOWER(%s)
-            ORDER BY id ASC
-        """
-        cursor.execute(query_sql, (clean_chapter,))
+        if clean_chapter.lower() == "all chapters":
+            query_sql = f"""
+                SELECT id, subject_name, chapter_name, question_type, question_text, answer_options, correct_answer, source_pdf
+                FROM `{table_name}`
+                ORDER BY id ASC
+            """
+            cursor.execute(query_sql)
+        else:
+            query_sql = f"""
+                SELECT id, subject_name, chapter_name, question_type, question_text, answer_options, correct_answer, source_pdf
+                FROM `{table_name}`
+                WHERE LOWER(TRIM(chapter_name)) = LOWER(%s)
+                ORDER BY id ASC
+            """
+            cursor.execute(query_sql, (clean_chapter,))
+
         rows = cursor.fetchall()
 
         if not rows:
