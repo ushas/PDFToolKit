@@ -6,6 +6,7 @@ from pathlib import Path
 from src.ui_project1 import Project1Frame
 from src.ui_project2 import Project2Frame
 from src.db_handler import fetch_questions_by_chapter
+from src.ui_project7 import Project7Frame
 
 class PDFToolkitApp:
     """Main application window managing navigation tabs and the shared file viewer. Starting Point"""
@@ -30,6 +31,7 @@ class PDFToolkitApp:
             default_page=cli_page
         )
         self.p2_frame = Project2Frame(self.workspace, self.open_file_viewer)
+        self.p7_frame = Project7Frame(self.workspace, self.open_file_viewer)
         self._show_active_tab()
 
     def _build_shell(self):
@@ -40,6 +42,13 @@ class PDFToolkitApp:
         nav.pack_propagate(False)
 
         tk.Label(nav, text="PDFToolKit", font=("Segoe UI", 15, "bold"), bg="#0F172A", fg="#FFFFFF").pack(side="left")
+
+        self.p7_btn = tk.Button(
+            nav, text="Project 7: RSS Multi-Thread", font=("Segoe UI", 10, "bold"),
+            bg="#1E293B", fg="#FFFFFF", relief="flat", padx=14, pady=6, cursor="hand2",
+            command=lambda: self._switch_tab("project7")
+        )
+        self.p7_btn.pack(side="right", padx=(10, 0), pady=10)
 
         self.p2_btn = tk.Button(
             nav, text="Project 2: Folder Tree Batch", font=("Segoe UI", 10, "bold"),
@@ -65,14 +74,18 @@ class PDFToolkitApp:
     def _show_active_tab(self):
         self.p1_btn.config(bg="#2563EB" if self.active_tab == "project1" else "#1E293B")
         self.p2_btn.config(bg="#2563EB" if self.active_tab == "project2" else "#1E293B")
+        self.p7_btn.config(bg="#2563EB" if self.active_tab == "project7" else "#1E293B")
 
         self.p1_frame.pack_forget()
         self.p2_frame.pack_forget()
+        self.p7_frame.pack_forget()
 
         if self.active_tab == "project1":
             self.p1_frame.pack(fill="both", expand=True)
-        else:
+        elif self.active_tab == "project2":
             self.p2_frame.pack(fill="both", expand=True)
+        else:
+            self.p7_frame.pack(fill="both", expand=True)
 
     def open_file_viewer(self, file_path: Path | None):
         if not file_path or not file_path.exists():
