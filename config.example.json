@@ -1,0 +1,14 @@
+{
+  "regex": "^\\d+\\.\\s+.*|^[A-Da-d][\\)\\.]\\s+.*|^Answer:.*",
+  "db_regex": "^\\d+\\.\\s+.*",
+  "options_regex": "^[A-Da-d][\\)\\.]\\s+.*",
+  "answer_regex": "^Answer:\\s*([A-Da-d])",
+  "mysql": {
+    "host": "localhost",
+    "port": 3306,
+    "user": "root",
+    "password": "YOUR_MYSQL_PASSWORD",
+    "database": "pdf_toolkit_db",
+    "table": "extracted_questions"
+  }
+}

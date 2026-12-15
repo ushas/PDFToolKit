@@ -194,3 +194,100 @@ def extract_pdf_to_output(
         return False, f"Error: Permission denied accessing '{output_path}'.", None
     except Exception as e:
         return False, f"Unexpected error: {e}", None
+
+def parse_questions_from_pdf(
+        pdf_filename: str,
+        subject_name: str,
+        chapter_name: str,
+        folder_path: str = "content",
+        page_number: int | None = None,
+        config_path: str = "config.json"
+) -> tuple[bool, str, list[dict]]:
+    """
+    Parses questions using 'db_regex' (independent of 'regex' used for .txt extraction),
+    keeps A-D choices in 'answer_options', and stores only the option letter in 'correct_answer'.
+    """
+    content_dir = Path(folder_path)
+    pdf_path = content_dir / pdf_filename
+
+    if not content_dir.exists() or not content_dir.is_dir():
+        return False, f"Error: Folder '{content_dir}' is not available.", []
+    if not pdf_path.exists() or not pdf_path.is_file():
+        return False, f"Error: '{pdf_filename}' is not present in '{content_dir}'.", []
+
+    cfg_file = Path(config_path)
+    if not cfg_file.exists():
+        return False, f"Error: Configuration file '{config_path}' is not available.", []
+
+    try:
+        raw_cfg = json.loads(cfg_file.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as e:
+        return False, f"Error: Invalid JSON in '{config_path}' ({e.msg}).", []
+
+    q_pattern_str = str(raw_cfg.get("db_regex", "")).strip()
+    if not q_pattern_str:
+        return False, f"Error: Key 'db_regex' was not found or is empty in '{config_path}'.", []
+
+    opt_pattern_str = str(raw_cfg.get("options_regex", r"^[A-Da-d][\)\.]\s+.*")).strip()
+    ans_pattern_str = str(raw_cfg.get("answer_regex", r"^Answer:\s*([A-Da-d])")).strip()
+
+    try:
+        q_regex = re.compile(q_pattern_str)
+        opt_regex = re.compile(opt_pattern_str) if opt_pattern_str else None
+        ans_regex = re.compile(ans_pattern_str) if ans_pattern_str else None
+    except re.error as e:
+        return False, f"Error: Invalid regular expression in '{config_path}' ({e}).", []
+
+    try:
+        reader = PdfReader(pdf_path)
+        total_pages = len(reader.pages)
+        if page_number is not None:
+            if page_number < 1 or page_number > total_pages:
+                return False, f"Error: Invalid page {page_number}. PDF has {total_pages} page(s).", []
+            target_indices = [page_number - 1]
+        else:
+            target_indices = list(range(total_pages))
+
+        records: list[dict] = []
+        current_q: dict | None = None
+
+        for page_index in target_indices:
+            text = reader.pages[page_index].extract_text() or ""
+            if not text.strip():
+                text = _extract_page_with_ocr(pdf_path, page_index)
+
+            for line in text.splitlines():
+                clean_line = line.strip()
+                if not clean_line:
+                    continue
+
+                if q_regex.match(clean_line):
+                    if current_q:
+                        records.append(current_q)
+                    question_only = re.sub(r"^\d+[\.\)]\s*", "", clean_line).strip()
+                    current_q = {
+                        "subject_name": subject_name,
+                        "chapter_name": chapter_name,
+                        "question_text": question_only,
+                        "answer_options": "",
+                        "correct_answer": "",
+                        "source_pdf": pdf_path.name
+                    }
+                elif current_q and ans_regex and ans_regex.match(clean_line):
+                    match = ans_regex.match(clean_line)
+                    current_q["correct_answer"] = match.group(1).upper() if match and match.lastindex else clean_line
+                elif current_q and opt_regex and opt_regex.match(clean_line):
+                    existing = current_q["answer_options"]
+                    current_q["answer_options"] = f"{existing} | {clean_line}" if existing else clean_line
+
+        if current_q:
+            records.append(current_q)
+
+        if not records:
+            return False, "Warning: No questions matched 'db_regex' in config.json.", []
+
+        return True, f"Parsed {len(records)} question(s).", records
+
+    except Exception as e:
+        return False, f"Error parsing questions: {e}", []
+

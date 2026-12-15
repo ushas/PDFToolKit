@@ -9,3 +9,5 @@ __pycache__/
 # Ignore personal PDFs and text files inside content/
 content/*
 !content/.gitkeep
+
+config.json
