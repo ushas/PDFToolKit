@@ -6,6 +6,12 @@ import pymupdf
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
 from rapidocr_onnxruntime import RapidOCR
+from src.question_models import (
+    BaseQuestion,
+    SubjectiveQuestion,
+    TrueFalseQuestion,
+    MultipleChoiceQuestion
+)
 
 ocr_engine = RapidOCR()
 
@@ -195,6 +201,44 @@ def extract_pdf_to_output(
     except Exception as e:
         return False, f"Unexpected error: {e}", None
 
+def _build_question_object(
+        subject_name: str,
+        chapter_name: str,
+        question_text: str,
+        options: list[str],
+        correct_answer: str,
+        source_pdf: str
+) -> BaseQuestion:
+    """Factory helper instantiating the appropriate Question subclass based on parsed options."""
+    if not options:
+        return SubjectiveQuestion(
+            subject_name=subject_name,
+            chapter_name=chapter_name,
+            question_text=question_text,
+            model_answer=correct_answer,
+            source_pdf=source_pdf
+        )
+
+    normalized_opts = [opt.lower() for opt in options]
+    if len(options) == 2 and set(normalized_opts) == {"true", "false"}:
+        return TrueFalseQuestion(
+            subject_name=subject_name,
+            chapter_name=chapter_name,
+            question_text=question_text,
+            options=options,
+            correct_answer=correct_answer,
+            source_pdf=source_pdf
+        )
+
+    return MultipleChoiceQuestion(
+        subject_name=subject_name,
+        chapter_name=chapter_name,
+        question_text=question_text,
+        options=options,
+        correct_answer=correct_answer,
+        source_pdf=source_pdf
+    )
+
 def parse_questions_from_pdf(
         pdf_filename: str,
         subject_name: str,
@@ -202,10 +246,10 @@ def parse_questions_from_pdf(
         folder_path: str = "content",
         page_number: int | None = None,
         config_path: str = "config.json"
-) -> tuple[bool, str, list[dict]]:
+) -> tuple[bool, str, list[BaseQuestion]]:
     """
-    Parses questions using 'db_regex' (independent of 'regex' used for .txt extraction),
-    keeps A-D choices in 'answer_options', and stores only the option letter in 'correct_answer'.
+    Parses Subjective, True/False, and Multiple-Choice questions from a PDF
+    and returns polymorphic BaseQuestion subclass instances.
     """
     content_dir = Path(folder_path)
     pdf_path = content_dir / pdf_filename
@@ -224,12 +268,13 @@ def parse_questions_from_pdf(
     except json.JSONDecodeError as e:
         return False, f"Error: Invalid JSON in '{config_path}' ({e.msg}).", []
 
-    q_pattern_str = str(raw_cfg.get("db_regex", "")).strip()
+    # Supports both '1. Question' and 'Q1 - Question' formats via db_regex
+    q_pattern_str = str(raw_cfg.get("db_regex", r"^(?:Q\d+\s*-\s*|\d+[\.\)]\s+).*")).strip()
     if not q_pattern_str:
         return False, f"Error: Key 'db_regex' was not found or is empty in '{config_path}'.", []
 
     opt_pattern_str = str(raw_cfg.get("options_regex", r"^[A-Da-d][\)\.]\s+.*")).strip()
-    ans_pattern_str = str(raw_cfg.get("answer_regex", r"^Answer:\s*([A-Da-d])")).strip()
+    ans_pattern_str = str(raw_cfg.get("answer_regex", r"^Answer:\s*(.+)")).strip()
 
     try:
         q_regex = re.compile(q_pattern_str)
@@ -248,8 +293,10 @@ def parse_questions_from_pdf(
         else:
             target_indices = list(range(total_pages))
 
-        records: list[dict] = []
-        current_q: dict | None = None
+        questions: list[BaseQuestion] = []
+        current_q_text: str | None = None
+        current_options: list[str] = []
+        current_answer: str = ""
 
         for page_index in target_indices:
             text = reader.pages[page_index].extract_text() or ""
@@ -262,32 +309,35 @@ def parse_questions_from_pdf(
                     continue
 
                 if q_regex.match(clean_line):
-                    if current_q:
-                        records.append(current_q)
-                    question_only = re.sub(r"^\d+[\.\)]\s*", "", clean_line).strip()
-                    current_q = {
-                        "subject_name": subject_name,
-                        "chapter_name": chapter_name,
-                        "question_text": question_only,
-                        "answer_options": "",
-                        "correct_answer": "",
-                        "source_pdf": pdf_path.name
-                    }
-                elif current_q and ans_regex and ans_regex.match(clean_line):
+                    if current_q_text is not None:
+                        questions.append(_build_question_object(
+                            subject_name, chapter_name, current_q_text,
+                            current_options, current_answer, pdf_path.name
+                        ))
+                    # Strip leading '1. ', '1) ', or 'Q1 - ' prefix
+                    current_q_text = re.sub(r"^(?:Q\d+\s*-\s*|\d+[\.\)]\s*)", "", clean_line).strip()
+                    current_options = []
+                    current_answer = ""
+
+                elif current_q_text is not None and ans_regex and ans_regex.match(clean_line):
                     match = ans_regex.match(clean_line)
-                    current_q["correct_answer"] = match.group(1).upper() if match and match.lastindex else clean_line
-                elif current_q and opt_regex and opt_regex.match(clean_line):
-                    existing = current_q["answer_options"]
-                    current_q["answer_options"] = f"{existing} | {clean_line}" if existing else clean_line
+                    current_answer = match.group(1).strip() if (match and match.lastindex) else clean_line
 
-        if current_q:
-            records.append(current_q)
+                elif current_q_text is not None:
+                    # Match either labeled options (A) ...) OR plain lines like True / False / Red / Blue
+                    if (opt_regex and opt_regex.match(clean_line)) or not clean_line.lower().startswith("answer:"):
+                        current_options.append(clean_line)
 
-        if not records:
+        if current_q_text is not None:
+            questions.append(_build_question_object(
+                subject_name, chapter_name, current_q_text,
+                current_options, current_answer, pdf_path.name
+            ))
+
+        if not questions:
             return False, "Warning: No questions matched 'db_regex' in config.json.", []
 
-        return True, f"Parsed {len(records)} question(s).", records
+        return True, f"Parsed {len(questions)} question(s).", questions
 
     except Exception as e:
         return False, f"Error parsing questions: {e}", []
-
