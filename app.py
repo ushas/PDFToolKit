@@ -1,3 +1,4 @@
+import argparse
 import tkinter as tk
 from tkinter import messagebox
 from pathlib import Path
@@ -7,7 +8,7 @@ from src.ui_project2 import Project2Frame
 class PDFToolkitApp:
     """Main application window managing navigation tabs and the shared file viewer."""
 
-    def __init__(self, root: tk.Tk):
+    def __init__(self, root: tk.Tk, cli_pdf: str = "", cli_page: str = ""):
         self.root = root
         self.root.title("PDFToolKit — Single & Batch Folder Extractor")
         self.root.geometry("900x680")
@@ -16,12 +17,16 @@ class PDFToolkitApp:
 
         self.active_tab = "project1"
 
-        # Persistent frames kept alive in memory so closing a viewed file never resets state
         self.main_shell = tk.Frame(self.root, bg="#F8FAFC")
         self.viewer_frame = tk.Frame(self.root, bg="#FFFFFF")
 
         self._build_shell()
-        self.p1_frame = Project1Frame(self.workspace, self.open_file_viewer)
+        self.p1_frame = Project1Frame(
+            self.workspace,
+            self.open_file_viewer,
+            default_pdf=cli_pdf,
+            default_page=cli_page
+        )
         self.p2_frame = Project2Frame(self.workspace, self.open_file_viewer)
         self._show_active_tab()
 
@@ -68,14 +73,11 @@ class PDFToolkitApp:
             self.p2_frame.pack(fill="both", expand=True)
 
     def open_file_viewer(self, file_path: Path | None):
-        """Hides the main shell (preserving all table & checkbox states) and displays the text file viewer."""
         if not file_path or not file_path.exists():
             messagebox.showerror("File Not Found", "Output text file is not available.")
             return
 
         content = file_path.read_text(encoding="utf-8")
-
-        # Hide main shell without destroying Project 1 or Project 2 widgets
         self.main_shell.pack_forget()
 
         for w in self.viewer_frame.winfo_children():
@@ -102,11 +104,15 @@ class PDFToolkitApp:
         scrollbar.config(command=text_box.yview)
 
     def close_file_viewer(self):
-        """Hides the file viewer and restores the exact previous screen state."""
         self.viewer_frame.pack_forget()
         self.main_shell.pack(fill="both", expand=True)
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="PDFToolKit — Extract text from PDFs")
+    parser.add_argument("-f", "--file", default="", help="PDF filename in /content or full path to PDF")
+    parser.add_argument("-p", "--page", default="", help="Specific 1-based page number to extract")
+    args = parser.parse_args()
+
     root = tk.Tk()
-    app = PDFToolkitApp(root)
+    app = PDFToolkitApp(root, cli_pdf=args.file, cli_page=args.page)
     root.mainloop()
