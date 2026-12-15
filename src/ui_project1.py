@@ -4,7 +4,7 @@ from pathlib import Path
 from src.extractor import store_pdf_in_content, extract_pdf_to_output
 
 class Project1Frame(tk.Frame):
-    """UI screen for Project 1 & Project 3: Single PDF + Optional Specific Page Extraction."""
+    """UI screen for Project 1 & Project 3: Single PDF + Optional Specific Page Extraction. Using UI and Command Line"""
 
     def __init__(self, parent, open_viewer_callback, default_pdf: str = "", default_page: str = ""):
         super().__init__(parent, bg="#F8FAFC")

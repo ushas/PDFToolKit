@@ -21,7 +21,7 @@ def _get_unique_path(directory: Path, filename: str) -> Path:
         counter += 1
 
 def store_pdf_in_content(source_pdf_path: str, folder_path: str = "content") -> tuple[bool, str, Path | None]:
-    """Copies the chosen PDF into '/content' if it isn't already stored there."""
+    """Copies the chosen PDF into '/content' if it isn't already stored there. Overwrites if exists"""
     source_pdf = Path(source_pdf_path)
     content_dir = Path(folder_path)
 

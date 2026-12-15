@@ -6,7 +6,7 @@ from src.ui_project1 import Project1Frame
 from src.ui_project2 import Project2Frame
 
 class PDFToolkitApp:
-    """Main application window managing navigation tabs and the shared file viewer."""
+    """Main application window managing navigation tabs and the shared file viewer. Starting Point"""
 
     def __init__(self, root: tk.Tk, cli_pdf: str = "", cli_page: str = ""):
         self.root = root
