@@ -1,9 +1,11 @@
 import argparse
+import sys
 import tkinter as tk
 from tkinter import messagebox
 from pathlib import Path
 from src.ui_project1 import Project1Frame
 from src.ui_project2 import Project2Frame
+from src.db_handler import fetch_questions_by_chapter
 
 class PDFToolkitApp:
     """Main application window managing navigation tabs and the shared file viewer. Starting Point"""
@@ -107,11 +109,39 @@ class PDFToolkitApp:
         self.viewer_frame.pack_forget()
         self.main_shell.pack(fill="both", expand=True)
 
+def print_chapter_questions_to_console(chapter_input: str):
+    """Queries MySQL for all questions in 'chapter_input' and prints them cleanly to the console."""
+    ok, message, questions = fetch_questions_by_chapter(chapter_input, config_path="config.json")
+    if not ok:
+        print(f"\n{message}\n")
+        return
+
+    print(f"\n{'=' * 65}")
+    print(f" {message}")
+    print(f"{'=' * 65}")
+
+    for idx, q in enumerate(questions, start=1):
+        print(f"\nQ{idx}. [{q['subject_name']} - {q['chapter_name']}]")
+        print(f"    Question : {q['question_text']}")
+        if q.get("answer_options"):
+            print(f"    Options  : {q['answer_options']}")
+        if q.get("correct_answer"):
+            print(f"    Answer   : {q['correct_answer']}")
+
+    print(f"\n{'=' * 65}\n")
+
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="PDFToolKit — Extract text from PDFs")
+    parser = argparse.ArgumentParser(description="PDFToolKit — Extract text or query questions from MySQL")
     parser.add_argument("-f", "--file", default="", help="PDF filename in /content or full path to PDF")
     parser.add_argument("-p", "--page", default="", help="Specific 1-based page number to extract")
+    parser.add_argument("-c", "--chapter", nargs="?", const="", default=None, help="Chapter name to load and print questions from MySQL")
+
     args = parser.parse_args()
+
+    # Project 6: If --chapter flag was provided on the command line (even as empty string ""), run console query
+    if args.chapter is not None:
+        print_chapter_questions_to_console(args.chapter)
+        sys.exit(0)
 
     root = tk.Tk()
     app = PDFToolkitApp(root, cli_pdf=args.file, cli_page=args.page)

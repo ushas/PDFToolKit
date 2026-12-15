@@ -51,6 +51,7 @@ class Project1Frame(tk.Frame):
 
     def _load_pdf_from_path(self, file_path: str, auto_extract: bool = False):
         content_dir = Path("content")
+        file_path = file_path.strip()
         candidate = Path(file_path)
         if not candidate.exists() and (content_dir / candidate.name).exists():
             candidate = content_dir / candidate.name
